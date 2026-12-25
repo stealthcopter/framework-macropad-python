@@ -3,6 +3,8 @@ Responsible for:
 - Converting key presses to keyboard input events
 - Switching between layers of colors and key events
 """
+import time
+
 from adafruit_hid.keyboard import Keyboard
 from adafruit_hid.keyboard_layout_us import KeyboardLayoutUS
 from keycode import *
@@ -46,19 +48,35 @@ class MacropadLayer:
             if code != DEVICE_BOOTLOADER:
                 self.bootloader_counter = 0
 
-            if isinstance(code, list):
-                # Multi-key presses
-                self.keyboard.press(*code)
-                self.keyboard.release_all()
-            elif isinstance(code, str):
-                self.layout.write(code)
-            elif code < 1000:
-                # Single key presses
-                self.keyboard.press(code)
-                self.keyboard.release_all()
+            if isinstance(code, (list, str)) or code < 1000:
+                self.send_keys(code)
             else:
                 # Special key presses
                 self.macropad_event(code, x, y)
+
+    def send_keys(self, code):
+        try:
+            if isinstance(code, list):
+                # Multi-key presses
+                self.keyboard.press(*code)
+            elif isinstance(code, str):
+                self.layout.write(code)
+            else:
+                # Single key presses
+                self.keyboard.press(code)
+        except OSError as e:
+            print(f"dropped key {e}")
+
+
+        # retry release sp no key gets stuck
+        for _ in range(20):
+            try:
+                self.keyboard.release_all()
+                return
+            except OSError:
+                time.sleep(0.05)
+        print("Key release not sent")
+
 
     def macropad_event(self, code, x, y):
         if code == LAYER_PREV:
